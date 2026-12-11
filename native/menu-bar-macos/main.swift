@@ -132,12 +132,19 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // QA-hook invocations carry no user click and must not take focus.
     if !invokingForQA,
       let parent = NSRunningApplication(processIdentifier: getppid()) {
+      // yieldActivation(to:) and activate(from:options:) need the macOS 14.4 SDK (Xcode 15.3+).
+      // A host that can only build for macOS 12 (Xcode 14 on Monterey) has no such SDK, so it
+      // takes the pre-14 activation path, which is the one Monterey itself uses at runtime.
+      #if compiler(>=5.10)
       if #available(macOS 14.0, *) {
         NSApp.yieldActivation(to: parent)
         parent.activate(from: NSRunningApplication.current, options: [])
       } else {
         parent.activate(options: [.activateIgnoringOtherApps])
       }
+      #else
+      parent.activate(options: [.activateIgnoringOtherApps])
+      #endif
     }
     sequence += 1
     emit(["type": "action", "sequence": sequence, "action": action])

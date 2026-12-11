@@ -969,10 +969,18 @@ module.exports = {
         from: 'node_modules/@agent-browser/cli-darwin-${arch}/bin/agent-browser',
         to: 'agent-browser-darwin-${arch}'
       },
-      {
-        from: 'native/computer-use-macos/.build/release/Orca Computer Use.app',
-        to: 'Orca Computer Use.app'
-      },
+      // Hosts that cannot build the computer-use helper (Swift 6 needs macOS 13+) ship without it;
+      // its runtime transport is gated to macOS 13+ anyway, so an absent helper is not an error.
+      ...(existsSync(
+        resolve(__dirname, '../native/computer-use-macos/.build/release/Orca Computer Use.app')
+      )
+        ? [
+            {
+              from: 'native/computer-use-macos/.build/release/Orca Computer Use.app',
+              to: 'Orca Computer Use.app'
+            }
+          ]
+        : []),
       {
         from: 'native/menu-bar-macos/.build/release/Orca Menu Bar.app',
         to: 'Orca Menu Bar.app'

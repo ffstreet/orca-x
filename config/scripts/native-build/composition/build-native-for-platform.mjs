@@ -61,15 +61,38 @@ for (const target of [process.stdout, process.stderr]) {
   })
 }
 
+// The computer-use helper's Package.swift is swift-tools-version 6.0, and SwiftPM 6 cannot be
+// installed on macOS 12 (Xcode 14.2 ships Swift 5.7). On such a host build every other helper and
+// skip this one: the runtime transport is already gated to macOS 13+ (isMacOS13OrNewer), so the
+// helper is dead weight on Monterey.
+function swiftSupportsToolsVersion6() {
+  try {
+    const result = spawnSync('swift', ['--version'], { encoding: 'utf8' })
+    const output = `${result.stdout ?? ''}${result.stderr ?? ''}`
+    const major = /Swift version (\d+)\./.exec(output)?.[1]
+    return major !== undefined && Number(major) >= 6
+  } catch {
+    return false
+  }
+}
+
+const darwinHelperScripts = [
+  'build:keyboard-layout-macos',
+  'build:notification-status-macos',
+  'build:process-footprint-macos',
+  'build:menu-bar-macos',
+  'build:socket-owner-macos'
+]
+if (swiftSupportsToolsVersion6()) {
+  darwinHelperScripts.unshift('build:computer-macos')
+} else {
+  console.log(
+    '[native-build] Swift 6 toolchain unavailable on this host; skipping build:computer-macos (macOS 13+ only helper)'
+  )
+}
+
 const exitCodes = await Promise.all(
-  [
-    'build:computer-macos',
-    'build:keyboard-layout-macos',
-    'build:notification-status-macos',
-    'build:process-footprint-macos',
-    'build:menu-bar-macos',
-    'build:socket-owner-macos'
-  ].map((scriptName) => runPnpmScript(scriptName))
+  darwinHelperScripts.map((scriptName) => runPnpmScript(scriptName))
 )
 clearTimeout(forceTimer)
 for (const [signal, handler] of signalHandlers) {

@@ -25,6 +25,10 @@ const PROVIDER_EXEC_EXECUTABLE = 'orca-provider-exec'
 export const MACOS_DEPLOYMENT_TARGET = '12.0'
 const SOURCE = 'native/provider-exec/provider-exec.c'
 const WARNINGS = ['-std=c11', '-O2', '-Wall', '-Wextra', '-Werror']
+// `proc_signal_with_audittoken` is declared weak_import in the source, but SDKs older than
+// macOS 13 (Xcode 14 on Monterey) ship no stub for it, so ld fails on the reference. `-U`
+// keeps it an allowed-undefined weak external: dyld leaves it NULL where the OS lacks it.
+const MACOS_WEAK_IMPORTS = ['-Wl,-U,_proc_signal_with_audittoken']
 const LINUX_HARDENING = [
   '-fstack-protector-strong',
   '-D_FORTIFY_SOURCE=2',
@@ -167,6 +171,7 @@ export function buildProviderExec({
       parsed.arch === 'x64' ? 'x86_64' : 'arm64',
       `-mmacosx-version-min=${MACOS_DEPLOYMENT_TARGET}`,
       ...WARNINGS,
+      ...MACOS_WEAK_IMPORTS,
       '-fstack-protector-strong',
       source,
       '-o',
