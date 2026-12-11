@@ -15,7 +15,7 @@
 # The architecture gate below refuses to publish such a build.
 set -euo pipefail
 
-REPO_SLUG="${ORCA_SRC_REPO:-dehengxu/orca}"
+REPO_SLUG="${ORCA_SRC_REPO:-ffstreet/orca}"
 BRANCH="${ORCA_SRC_BRANCH:-main-x}"
 RELEASE_REPO="${ORCA_RELEASE_REPO:-ffstreet/orca-x}"
 VERSION="${ORCA_LOCAL_BUILD_VERSION:-1.4.214-x1}"
@@ -54,9 +54,15 @@ command -v pnpm >/dev/null 2>&1 || npm install --global pnpm@12.18.0
 echo "pnpm: $(pnpm --version)"
 command -v git >/dev/null 2>&1 || { echo "git missing" >&2; exit 1; }
 if xcode-select -p >/dev/null 2>&1; then
-  echo "xcode: $(xcodebuild -version | head -1) (Swift 6 tools need Xcode 16+)"
+  echo "xcode: $(xcodebuild -version | head -1)"
+  # Xcode 16 / Swift 6 cannot be installed on macOS 12 (Monterey caps at Xcode 14.2); such a host
+  # builds every helper except the computer-use one, which the app gates to macOS 13+ anyway.
+  case "$(swift --version 2>&1)" in
+    *"Swift version 6"*) ;;
+    *) echo "note: Swift < 6 here, build:native will skip the macOS 13+ computer-use helper" ;;
+  esac
 else
-  echo "WARN: no Xcode selected; the Swift package under native/computer-use-macos will fail to build" >&2
+  echo "WARN: no Xcode selected; the Swift helpers will fail to build" >&2
 fi
 command -v cargo >/dev/null 2>&1 || echo "WARN: cargo missing; Rust native helpers may not build" >&2
 
