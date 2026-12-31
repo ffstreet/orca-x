@@ -1041,9 +1041,8 @@ module.exports = {
         rank: 'Alternate'
       }))
     ],
-    // Set for ONNX Runtime (#22690, #39135), now gone; transcribe-cpp needs 11.0, Electron 12.0. Not lowered
-    // since. The update-manifest gate reads this from Info.plist.
-    minimumSystemVersion: '13.4',
+    // Match Electron 43 and the native helpers. The updater reads this from Info.plist.
+    minimumSystemVersion: '12.0',
     icon: 'resources/build/icon.icns',
     entitlements: 'resources/build/entitlements.mac.plist',
     entitlementsInherit: 'resources/build/entitlements.mac.plist',
@@ -1137,7 +1136,7 @@ module.exports = {
   forceCodeSigning: isMacRelease,
   dmg: {
     artifactName: 'orca-macos-${arch}.${ext}',
-    // LZFSE (macOS 10.11+, app requires 13.4+) is smaller and faster to mount than UDZO.
+    // LZFSE is smaller and faster to mount than UDZO.
     format: 'ULFO',
     // The 1x size sets the Finder window frame; its last 28pt allow for the title bar.
     background: 'resources/build/dmg-background.png',

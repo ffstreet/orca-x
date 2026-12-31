@@ -137,12 +137,16 @@ private final class MenuBar: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // QA-hook invocations carry no user click and must not take focus.
     if !invokingForQA,
       let parent = NSRunningApplication(processIdentifier: getppid()) {
+      #if compiler(>=5.9)
       if #available(macOS 14.0, *) {
         NSApp.yieldActivation(to: parent)
         parent.activate(from: NSRunningApplication.current, options: [])
       } else {
         parent.activate(options: [.activateIgnoringOtherApps])
       }
+      #else
+      parent.activate(options: [.activateIgnoringOtherApps])
+      #endif
     }
     sequence += 1
     emit(["type": "action", "sequence": sequence, "action": action])

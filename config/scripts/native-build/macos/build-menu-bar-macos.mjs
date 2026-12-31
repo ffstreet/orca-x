@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { MACOS_DEPLOYMENT_TARGET } from '../posix/build-provider-exec.mjs'
 import { buildSwiftCliHelper } from './swift-cli-helper-macos.mjs'
 
 export function menuBarBuildIdentity(repoRoot) {
@@ -44,7 +45,7 @@ export function buildMenuBarApp({
   buildSwiftCliHelper({
     nativeDir: 'menu-bar-macos',
     executable: 'orca-menu-bar',
-    minimumMacOSVersion: '13.4',
+    minimumMacOSVersion: MACOS_DEPLOYMENT_TARGET,
     argv: [...(singleArch ? ['--single-arch'] : []), '--output', executable]
   })
   mkdirSync(path.join(appPath, 'Contents'), { recursive: true })
@@ -65,7 +66,7 @@ export function buildMenuBarApp({
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>${escape(version)}</string>
 <key>CFBundleShortVersionString</key><string>${escape(version)}</string>
-<key>LSMinimumSystemVersion</key><string>13.4</string>
+<key>LSMinimumSystemVersion</key><string>${MACOS_DEPLOYMENT_TARGET}</string>
 <key>LSUIElement</key><true/>
 </dict></plist>\n`
   )

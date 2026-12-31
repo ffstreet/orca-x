@@ -5,7 +5,9 @@ import Darwin
 import Foundation
 import ImageIO
 import OrcaComputerUseMacOSCore
+#if compiler(>=5.9)
 import ScreenCaptureKit
+#endif
 import Security
 
 private let providerName = "orca-computer-use-macos"
@@ -946,16 +948,17 @@ final class Provider {
         }
         // Why: what CoreGraphics captures of an off-stage window is its Stage Manager thumbnail.
         let screenshot = includeScreenshot && !visibility.isOffStage ? capture.screenshotPayload(screenshotOptions) : nil
-        let screenshotStatus: ScreenshotStatus = if screenshot != nil {
-            .captured
+        let screenshotStatus: ScreenshotStatus
+        if screenshot != nil {
+            screenshotStatus = .captured
         } else if includeScreenshot && !canCaptureScreenshot {
-            .failed("Screen Recording permission is required for Orca Computer Use; grant permission or pass --no-screenshot to inspect accessibility state only.")
+            screenshotStatus = .failed("Screen Recording permission is required for Orca Computer Use; grant permission or pass --no-screenshot to inspect accessibility state only.")
         } else if includeScreenshot && visibility != .onScreen {
-            .failed("the window \(visibility.reason), so it has no pixels to capture; the accessibility tree is still current. Pass --no-screenshot to skip the capture.")
+            screenshotStatus = .failed("the window \(visibility.reason), so it has no pixels to capture; the accessibility tree is still current. Pass --no-screenshot to skip the capture.")
         } else if includeScreenshot {
-            .failed("window screenshot capture returned no image; retry with --no-screenshot if accessibility state is sufficient.")
+            screenshotStatus = .failed("window screenshot capture returned no image; retry with --no-screenshot if accessibility state is sufficient.")
         } else {
-            .skipped
+            screenshotStatus = .skipped
         }
         return Snapshot(
             id: UUID().uuidString,
@@ -2731,17 +2734,20 @@ struct WindowCapture {
     }
 
     private static func captureImage(windowId: CGWindowID, bounds: CGRect) -> CapturedImage? {
+        #if compiler(>=5.9)
         if ProcessInfo.processInfo.environment["ORCA_COMPUTER_USE_SCK_SCREENSHOTS"] == "1",
            #available(macOS 14, *),
            let image = captureImageWithScreenCaptureKit(windowId: windowId, bounds: bounds) {
             return CapturedImage(image: image, engine: "screenCaptureKit")
         }
+        #endif
         if let image = CGWindowListCreateImage(.null, [.optionIncludingWindow], windowId, [.boundsIgnoreFraming, .bestResolution]) {
             return CapturedImage(image: image, engine: "cgWindowList")
         }
         return nil
     }
 
+    #if compiler(>=5.9)
     @available(macOS 14, *)
     private static func captureImageWithScreenCaptureKit(windowId: CGWindowID, bounds: CGRect) -> CGImage? {
         try? BlockingAsync.run(timeout: 3) {
@@ -2762,6 +2768,7 @@ struct WindowCapture {
             return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
         }
     }
+    #endif
 }
 
 private final class AsyncBox<T>: @unchecked Sendable {
@@ -2821,10 +2828,11 @@ private enum Input {
         if refusedFocus {
             let topmost = observe()
             guard topmost == .focused(target) else {
-                let cover = if case let .focused(other) = topmost {
-                    "pid \(other.ownerPID) window \(other.windowID) covers the click point"
+                let cover: String
+                if case let .focused(other) = topmost {
+                    cover = "pid \(other.ownerPID) window \(other.windowID) covers the click point"
                 } else {
-                    "Orca can't tell which window is at the click point"
+                    cover = "Orca can't tell which window is at the click point"
                 }
                 throw ProviderError.coded(
                     "window_not_focused",
@@ -3264,7 +3272,7 @@ private final class PermissionWindowController: NSWindowController {
         permissionStatusRefresh = PermissionStatusRefreshCoordinator(
             probe: permissionStatusSnapshotSettled,
             handler: { [weak self] snapshot in
-                Task { @MainActor in
+                Task { @MainActor [weak self] in
                     self?.applyPermissionStatus(snapshot)
                 }
             }
@@ -3355,56 +3363,56 @@ private enum PermissionKind: CaseIterable {
     static func parse(_ value: String?) -> PermissionKind? {
         switch value {
         case "accessibility":
-            .accessibility
+            return .accessibility
         case "screenshots", "screen", "screen-recording":
-            .screenshots
+            return .screenshots
         default:
-            nil
+            return nil
         }
     }
 
     func dragInstruction(copy: PermissionWindowCopy) -> String {
         switch self {
         case .accessibility:
-            copy.dragAccessibilityInstruction
+            return copy.dragAccessibilityInstruction
         case .screenshots:
-            copy.dragScreenshotsInstruction
+            return copy.dragScreenshotsInstruction
         }
     }
 
     func title(copy: PermissionWindowCopy) -> String {
         switch self {
         case .accessibility:
-            copy.accessibilityTitle
+            return copy.accessibilityTitle
         case .screenshots:
-            copy.screenshotsTitle
+            return copy.screenshotsTitle
         }
     }
 
     func detail(copy: PermissionWindowCopy) -> String {
         switch self {
         case .accessibility:
-            copy.accessibilityDetail
+            return copy.accessibilityDetail
         case .screenshots:
-            copy.screenshotsDetail
+            return copy.screenshotsDetail
         }
     }
 
     func icon(copy: PermissionWindowCopy) -> NSImage {
         switch self {
         case .accessibility:
-            NSImage(systemSymbolName: "figure", accessibilityDescription: copy.accessibilityTitle) ?? NSImage()
+            return NSImage(systemSymbolName: "figure", accessibilityDescription: copy.accessibilityTitle) ?? NSImage()
         case .screenshots:
-            NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: copy.screenRecordingDescription) ?? NSImage()
+            return NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: copy.screenRecordingDescription) ?? NSImage()
         }
     }
 
     func isGranted(in snapshot: PermissionStatusSnapshot) -> Bool {
         switch self {
         case .accessibility:
-            snapshot.accessibilityGranted
+            return snapshot.accessibilityGranted
         case .screenshots:
-            snapshot.screenshotsGranted
+            return snapshot.screenshotsGranted
         }
     }
 
@@ -4476,8 +4484,12 @@ private func isBunSidecarProcess(_ pid: pid_t) -> Bool {
 }
 
 private func processExecutablePath(_ pid: pid_t) -> String? {
+    // Older SDKs don't expose libproc through Swift's Darwin module.
+    typealias PidPath = @convention(c) (pid_t, UnsafeMutableRawPointer, UInt32) -> Int32
+    guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "proc_pidpath") else { return nil }
+    let pidPath = unsafeBitCast(symbol, to: PidPath.self)
     var buffer = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
-    let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
+    let length = pidPath(pid, &buffer, UInt32(buffer.count))
     return length > 0 ? String(bytes: buffer.prefix(Int(length)), encoding: .utf8) : nil
 }
 
@@ -4536,7 +4548,7 @@ private func processField(pid: pid_t, field: String) -> String? {
     }
 }
 
-@MainActor
+@preconcurrency @MainActor
 private func runAgent(socketPath: String, token: String?) {
     let app = NSApplication.shared
     let delegate = AgentRuntime(socketPath: socketPath, token: token)
@@ -4546,7 +4558,7 @@ private func runAgent(socketPath: String, token: String?) {
     app.run()
 }
 
-@MainActor
+@preconcurrency @MainActor
 private func runPermissionCheck(
     initialPermission: PermissionKind? = nil,
     copy: PermissionWindowCopy

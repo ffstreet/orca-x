@@ -18,14 +18,16 @@ const entitlementsPath = path.join(
 const bundleId = process.env.ORCA_COMPUTER_MACOS_BUNDLE_ID ?? 'com.stablyai.orca.computer-use'
 const displayName = 'Orca Computer Use'
 const signingIdentity = resolveSigningIdentity()
-const universalTriples = ['arm64-apple-macosx', 'x86_64-apple-macosx']
+const triples = process.argv.includes('--single-arch')
+  ? [process.arch === 'arm64' ? 'arm64-apple-macosx' : 'x86_64-apple-macosx']
+  : ['arm64-apple-macosx', 'x86_64-apple-macosx']
 
 if (process.platform !== 'darwin') {
   process.exit(0)
 }
 
 assertPackageMatchesDeploymentTarget()
-buildUniversalBinary()
+buildBinary()
 chmodSync(binaryPath, 0o755)
 createHelperApp()
 
@@ -42,11 +44,17 @@ function assertPackageMatchesDeploymentTarget() {
   }
 }
 
-function buildUniversalBinary() {
-  const builtBinaries = universalTriples.map((triple) => {
+function buildBinary() {
+  const builtBinaries = triples.map((triple) => {
     // SwiftPM 6.4+ swiftbuild default skips the .build/<triple>/release layout lipo reads (#21145)
     run('swift', [
       'build',
+      '--jobs',
+      '1',
+      '-Xswiftc',
+      '-num-threads',
+      '-Xswiftc',
+      '1',
       '-c',
       'release',
       '--package-path',
@@ -61,7 +69,11 @@ function buildUniversalBinary() {
   // Replace SwiftPM's .build/release symlink with a real directory so CI caches archive the universal outputs.
   rmSync(path.dirname(binaryPath), { recursive: true, force: true })
   mkdirSync(path.dirname(binaryPath), { recursive: true })
-  run('lipo', ['-create', ...builtBinaries, '-output', binaryPath])
+  if (builtBinaries.length === 1) {
+    copyFileSync(builtBinaries[0], binaryPath)
+  } else {
+    run('lipo', ['-create', ...builtBinaries, '-output', binaryPath])
+  }
   run('strip', ['-x', binaryPath])
 }
 

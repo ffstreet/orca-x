@@ -9,16 +9,17 @@ public enum WindowVisibility: Equatable {
 
     public var reason: String {
         switch self {
-        case .onScreen: "is on screen"
-        case .minimized: "is minimized"
-        case .appHidden: "belongs to a hidden app"
-        case .otherSpace: "is on another Space"
-        case .offStage: "is in another Stage Manager stage"
+        case .onScreen: return "is on screen"
+        case .minimized: return "is minimized"
+        case .appHidden: return "belongs to a hidden app"
+        case .otherSpace: return "is on another Space"
+        case .offStage: return "is in another Stage Manager stage"
         }
     }
 
     public var isOffStage: Bool {
-        if case .offStage = self { true } else { false }
+        if case .offStage = self { return true }
+        return false
     }
 
     /// Points on an off-stage window would land on its strip thumbnail.
@@ -29,8 +30,8 @@ public enum WindowVisibility: Equatable {
     /// Keys go to the window, not a point, so a window whose thumbnail is on screen takes them like an on-screen one.
     public var takesBackgroundKeys: Bool {
         switch self {
-        case .onScreen, .offStage(inStrip: true): true
-        case .minimized, .appHidden, .otherSpace, .offStage(inStrip: false): false
+        case .onScreen, .offStage(inStrip: true): return true
+        case .minimized, .appHidden, .otherSpace, .offStage(inStrip: false): return false
         }
     }
 }

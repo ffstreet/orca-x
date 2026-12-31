@@ -1,4 +1,4 @@
-// swift-tools-version: 6.0
+// swift-tools-version: 5.7
 
 import PackageDescription
 
@@ -6,7 +6,7 @@ let package = Package(
     name: "OrcaComputerUseMacOS",
     platforms: [
         // Keep equal to MACOS_DEPLOYMENT_TARGET, the helper's LSMinimumSystemVersion (#20418).
-        .macOS("13.4")
+        .macOS("12.0")
     ],
     products: [
         .library(
